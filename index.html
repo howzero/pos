@@ -276,18 +276,20 @@ body.cmode #hd,body.cmode .v{display:none!important}
 
 <script>
 {
-const CATS=['飲料','優格','手作甜點','厚片','鍋燒意麵','零售商品'];
-const DEF=[['飲料','招牌紅茶',40],['飲料','茉莉綠茶',40],['飲料','鮮奶茶',60],['飲料','果乾水果茶',70],['飲料','美式咖啡',60],['飲料','拿鐵',75],['飲料','優格果昔',85],
-['優格','原味希臘優格',80],['優格','果乾燕麥優格碗',120],['優格','莓果優格碗',130],
-['手作甜點','巴斯克乳酪蛋糕',110],['手作甜點','手作布丁',65],['手作甜點','原味司康',70],
-['厚片','奶酥厚片',45],['厚片','花生厚片',45],['厚片','巧克力厚片',50],['厚片','蒜香起司厚片',60],
-['鍋燒意麵','膠原蛋白鍋燒意麵',160],['鍋燒意麵','海鮮膠原鍋燒意麵',190],['鍋燒意麵','牛奶膠原鍋燒意麵',170],
-['零售商品','綜合果乾',180],['零售商品','茶包禮盒',150],['零售商品','濾掛咖啡包',200]];
+const CATS=['咖啡','茶韻特調','原葉茶','醇乳茶','鮮奶茶','甜點','湯麵','乾拌麵'];
+const DEF=[['咖啡','美式咖啡',110],['咖啡','拿鐵咖啡',130],['咖啡','單品濾掛咖啡',120],
+['茶韻特調','梔韻蘋香',140],['茶韻特調','山茶多多',130],['茶韻特調','蜜柚金萱',120],
+['原葉茶','零居紅茶',90],['原葉茶','梔香烏龍',100],['原葉茶','桂花青韻',100],['原葉茶','山霧金萱',110],['原葉茶','焙香蕎麥',110],
+['醇乳茶','山茶醇乳',130],['醇乳茶','梔香醇乳',130],
+['鮮奶茶','零居招牌鮮奶茶',120],['鮮奶茶','紅韻烏龍鮮奶茶',140],
+['甜點','香草焦糖布丁',90],['甜點','萊姆酒巴斯克',140],['甜點','芝麻巴斯克',145],['甜點','焙茶巴斯克',150],['甜點','伯爵巴斯克',150],['甜點','焦糖肉桂捲',150],
+['湯麵','沙焙濃香湯麵',180],['湯麵','麻辣濃燉湯麵',180],['湯麵','麻乳濃燉湯麵',190],['湯麵','原萃濃厚湯麵',210],
+['乾拌麵','招牌紅油燃麵',170]];
+const TEA=[{g:'冰塊',one:1,o:[['去冰',0],['微冰',0],['熱',0]]},{g:'甜度',one:1,o:[['無糖',0],['微糖',0]]}];
 const OPTS={
- '飲料':[{g:'甜度',one:1,o:[['正常',0],['少糖',0],['半糖',0],['微糖',0],['無糖',0]]},{g:'冰塊',one:1,o:[['正常冰',0],['少冰',0],['微冰',0],['去冰',0],['溫',0],['熱',0]]},{g:'加料',o:[['加果乾',15],['換燕麥奶',15],['加濃縮',20]]}],
- '優格':[{g:'加料',o:[['加果乾',20],['加燕麥',15],['加蜂蜜',10]]}],
- '厚片':[{g:'加料',o:[['加起司',15],['加蛋',15]]}],
- '鍋燒意麵':[{g:'辣度',one:1,o:[['不辣',0],['小辣',0],['中辣',0],['大辣',0]]},{g:'加料',o:[['加麵',15],['加蛋',10],['加起司',20],['加肉片',40]]}]
+ '咖啡':[{g:'溫度',one:1,o:[['熱',0],['冰',0]]}],
+ '原葉茶':TEA,'醇乳茶':TEA,'鮮奶茶':TEA,
+ '湯麵':[{g:'麵體',one:1,o:[['意麵',0],['換讚岐烏龍',30]]}]
 };
 const PAYS=['現金','LINE Pay','街口','信用卡'];
 const KEY='howzero-pos-v2',OLD='howzero-pos-v1';
@@ -304,9 +306,10 @@ const dt=ts=>{const d=new Date(ts);return ymd(d)+' '+hm(ts)};
 const sum=(a,f)=>a.reduce((s,x,i)=>s+f(x,i),0);
 let DEV;try{DEV=localStorage.getItem('howzero-dev')}catch(e){}
 if(!DEV){DEV='D'+Math.random().toString(36).slice(2,6).toUpperCase();try{localStorage.setItem('howzero-dev',DEV)}catch(e){}}
-const defMenu=()=>DEF.map((m,i)=>({id:'m'+i,cat:m[0],name:m[1],price:m[2],out:false}));
-const DEFCFG={store:{name:'HOW零居',sub:'零號商行 安平店',foot:'謝謝光臨'},printer:{ip:'',https:true,devid:'local_printer',autoCust:true,autoKit:true,drawer:false,labelIp:'',autoLabel:false,labelCats:['飲料']},cloud:{config:'',email:''},sound:false,lowStock:3};
-const defUps=()=>[{id:'up1',name:'A餐',price:99,cats:['厚片','鍋燒意麵'],picks:[{label:'飲料',cat:'飲料'},{label:'甜點',cat:'手作甜點'}]}];
+const MENUVER=2;
+const defMenu=()=>DEF.map((m,i)=>({id:'h'+i,cat:m[0],name:m[1],price:m[2],out:false}));
+const DEFCFG={store:{name:'HOW零居',sub:'營業時間 12:00–20:00',foot:'謝謝光臨'},printer:{ip:'',https:true,devid:'local_printer',autoCust:true,autoKit:true,drawer:false,labelIp:'',autoLabel:false,labelCats:['咖啡','茶韻特調','原葉茶','醇乳茶','鮮奶茶']},cloud:{config:'',email:''},sound:false,lowStock:3};
+const defUps=()=>[];
 const QRMODE=location.hash.startsWith('#order');
 
 /* ---------- state ---------- */
@@ -317,7 +320,9 @@ const load=()=>{
  s=s||{};
  const cfg=JSON.parse(JSON.stringify(DEFCFG));
  for(const k in (s.cfg||{})){if(cfg[k]&&typeof cfg[k]==='object')Object.assign(cfg[k],s.cfg[k]);else cfg[k]=s.cfg[k]}
- return{menu:s.menu||defMenu(),menuUpd:s.menuUpd||0,orders:s.orders||[],seq:s.seq||{d:'',n:0},shifts:s.shifts||[],cfg,stock:s.stock||{},upgrades:s.upgrades||defUps(),qrOpen:s.qrOpen!==false,tables:s.tables||'1-8'};
+ const oldDemo=s.menu&&(s.menuVer||1)<MENUVER&&s.menu.every(m=>/^m\d+$/.test(m.id));
+ if(oldDemo){s.menu=defMenu();s.menuUpd=Date.now();s.upgrades=[];s.stock={};if(s.cfg&&s.cfg.printer)s.cfg.printer.labelCats=DEFCFG.printer.labelCats.slice()}
+ return{menuVer:MENUVER,menu:s.menu||defMenu(),menuUpd:s.menuUpd||0,orders:s.orders||[],seq:s.seq||{d:'',n:0},shifts:s.shifts||[],cfg,stock:s.stock||{},upgrades:s.upgrades||defUps(),qrOpen:s.qrOpen!==false,tables:s.tables||'1-8'};
 };
 const S=QRMODE?{menu:[],menuUpd:0,orders:[],seq:{d:'',n:0},shifts:[],cfg:JSON.parse(JSON.stringify(DEFCFG)),stock:{},upgrades:[],qrOpen:true,tables:''}:load();
 let incoming=[];
@@ -727,7 +732,7 @@ const startSync=()=>{stopSync();C.ready=true;C.state='on';C.first=true;status();
   snap.docChanges().forEach(d=>{if(d.type==='removed')return;const o=d.doc.data();const r=mergeIn(S.orders,o);if(r)ch=true;if(r==='new'&&!C.first&&o.status==='製作中'&&o.dev!==DEV&&S.cfg.sound)beep()});
   C.pending=snap.metadata.hasPendingWrites;C.first=false;if(ch){save();refresh()}status()},e=>{C.state='err';C.err=e.message;status()}));
  C.unsubs.push(C.col('shifts').orderBy('openTs','desc').limit(60).onSnapshot(snap=>{let ch=false;snap.docChanges().forEach(d=>{if(d.type!=='removed'&&mergeIn(S.shifts,d.doc.data()))ch=true});if(ch){save();refresh()}},e=>{C.state='err';C.err=e.message;status()}));
- C.unsubs.push(C.ref('meta','menu').onSnapshot(d=>{if(!d.exists)return;const m=d.data();if((m.upd||0)>(S.menuUpd||0)){S.menu=m.items;if(m.upgrades)S.upgrades=m.upgrades;if(m.qrOpen!==undefined)S.qrOpen=m.qrOpen;if(m.tables)S.tables=m.tables;S.menuUpd=m.upd;save();renderGrid();if(view==='settings')renderSettings()}}));
+ C.unsubs.push(C.ref('meta','menu').onSnapshot(d=>{if(!d.exists||(d.data().upd||0)<(S.menuUpd||0)){if(S.menuUpd)cloudSet('meta','menu',menuDoc());return}const m=d.data();if((m.upd||0)>(S.menuUpd||0)){S.menu=m.items;if(m.upgrades)S.upgrades=m.upgrades;if(m.qrOpen!==undefined)S.qrOpen=m.qrOpen;if(m.tables)S.tables=m.tables;S.menuUpd=m.upd;save();renderGrid();if(view==='settings')renderSettings()}}));
  C.unsubs.push(C.ref('meta','stock').onSnapshot(d=>{if(!d.exists)return;S.stock=d.data()||{};save();renderGrid();if(view==='settings')renderMenuEdit()},()=>{}));
  let inFirst=true;C.unsubs.push(C.col('incoming').where('status','==','待確認').onSnapshot(snap=>{const before=new Set(incoming.map(x=>x.id));incoming=snap.docs.map(d=>d.data()).sort((a,b)=>a.ts-b.ts);if(!inFirst&&incoming.some(x=>!before.has(x.id))){beep();toast('有新的掃碼訂單')}inFirst=false;renderIncomingBtn();if(dkind==='incoming')incomingDlg()},e=>toast('掃碼訂單讀取失敗：'+e.message)));
 };
