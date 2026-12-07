@@ -7,6 +7,10 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="HOW零居POS">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#18181a">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
 <title>HOW零居 點餐POS</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
@@ -872,6 +876,7 @@ const custInit=async()=>{
  }catch(e){$('cbody').innerHTML=`<p class="empty">連線失敗，請到櫃台點餐<br><small>${esc(e.message)}</small></p>`}
 };
 
+try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 if(QRMODE)custInit();else{renderBrand();renderCats();renderGrid();renderCart();status();cloudInit()}
 }
 </script>
