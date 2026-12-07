@@ -457,7 +457,6 @@ const withTimeout=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(ne
 const nextNo=async()=>{
  const d=today();
  let n=Math.max(S.seq.d===d?S.seq.n:0,...S.orders.filter(o=>o.date===d).map(o=>parseInt(o.no,10)||0))+1;
- if(C.ready){try{n=await withTimeout(C.db.runTransaction(async t=>{const r=C.ref('meta','seq_'+d);const s=await t.get(r);const v=Math.max(n,(s.exists?s.data().n:0)+1);t.set(r,{n:v});return v}),4000)}catch(e){}}
  S.seq={d,n};return String(n).padStart(3,'0');
 };
 
@@ -725,6 +724,8 @@ const status=()=>{const e=$('cs');let cls='',t='本機模式';
  else if(C.state==='on'){if(!navigator.onLine){cls='wait';t='離線中・恢復後自動同步'}else if(C.pending){cls='wait';t='同步中'}else{cls='on';t='雲端已同步'}}
  e.className=cls;e.querySelector('span').textContent=t;if(view==='settings')renderCloud()};
 addEventListener('online',status);addEventListener('offline',status);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C.ready&&C.db){C.db.disableNetwork().then(()=>C.db.enableNetwork()).catch(()=>{});if(view==='kds')renderKds()}});
+addEventListener('online',()=>{if(C.ready&&C.db)C.db.enableNetwork().catch(()=>{})});
 const cloudSet=(c,id,data)=>{if(!C.ready)return;C.ref(c,id).set(JSON.parse(JSON.stringify(data))).catch(e=>toast('雲端寫入失敗：'+e.message))};
 const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>rej(new Error('無法載入 Firebase'));document.head.appendChild(s)});
 const parseCfg=t=>{const g=k=>{const m=String(t).match(new RegExp(k+'["\']?\\s*[:=]\\s*["\']([^"\']+)["\']'));return m?m[1]:''};const c={apiKey:g('apiKey'),authDomain:g('authDomain'),projectId:g('projectId'),storageBucket:g('storageBucket'),messagingSenderId:g('messagingSenderId'),appId:g('appId')};return c.apiKey&&c.projectId?c:null};

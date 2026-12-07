@@ -1,5 +1,5 @@
 // HOW零居 POS service worker: 讓沒網路時也能打開 POS
-const CACHE = 'howzero-pos-v5';
+const CACHE = 'howzero-pos-v6';
 const CORE = ['./', './index.html', './manifest.json', './icon-180.png', './icon-192.png', './icon-512.png'];
 const LIBS = /^https:\/\/(www\.gstatic\.com\/firebasejs\/|fonts\.googleapis\.com\/|fonts\.gstatic\.com\/|cdnjs\.cloudflare\.com\/ajax\/libs\/qrcodejs\/)/;
 self.addEventListener('install', e => {
