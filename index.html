@@ -270,7 +270,7 @@ body.cmode #hd,body.cmode .v{display:none!important}
   <div class="f"><select id="ncat"></select><input id="nname" placeholder="品名"><input id="nprice" type="number" inputmode="numeric" placeholder="價格"><button class="btn" id="nadd" style="min-height:44px">新增</button></div>
  </div>
  <div id="mlist"></div>
- <div class="bar2"><button class="sm" id="mreset">恢復預設菜單</button><button class="sm dg" id="wipe">清除所有訂單紀錄</button></div>
+ <div class="bar2"><button class="sm" id="mreset">恢復預設菜單</button><button class="sm dg" id="wipe">清除所有訂單和交班紀錄（開店前清測試資料用）</button></div>
 </div></section>
 
 <section id="v-cust"><div class="chd"><b id="cstore">點餐</b><span id="ctab"></span></div><div class="cbody" id="cbody"></div><button class="ccbar" id="ccbar" hidden><span id="ccn">購物車 0 件</span><span id="cct">$0</span></button></section>
@@ -555,12 +555,13 @@ const renderOrders=()=>{
  ${(o.refunds||[]).map(r=>`<div class="row" style="color:var(--bad)"><span>退款 ${hm(r.ts)} ${esc(r.pay)}${r.reason?' · '+esc(r.reason):''}</span><span>-${money(r.amt)}</span></div>`).join('')}
  ${ra?`<div class="row k"><span>淨額</span><span>${money(net(o))}</span></div>`:''}
  <div class="act">${o.paid===false&&o.status!=='作廢'?`<button class="sm pri" data-a="collect" data-o="${id}">收款 ${money(o.total)}</button>`:''}${o.status==='製作中'?`<button class="sm okb" data-a="done" data-o="${id}">出餐完成</button>`:''}
- ${o.status!=='作廢'?`${ra?'':`<button class="sm" data-a="edit" data-o="${id}">修改</button>`}${net(o)>0&&o.paid!==false?`<button class="sm" data-a="refund" data-o="${id}">退款</button>`:''}<button class="sm" data-a="print" data-o="${id}">補印</button>${ra?'':`<button class="sm dg" data-a="void" data-o="${id}">作廢</button>`}`:`<button class="sm" data-a="restore" data-o="${id}">恢復</button>`}</div></div>`}).join(''):'<p class="empty">沒有符合的訂單</p>';
+ ${o.status!=='作廢'?`${ra?'':`<button class="sm" data-a="edit" data-o="${id}">修改</button>`}${net(o)>0&&o.paid!==false?`<button class="sm" data-a="refund" data-o="${id}">退款</button>`:''}<button class="sm" data-a="print" data-o="${id}">補印</button>${ra?'':`<button class="sm dg" data-a="void" data-o="${id}">作廢</button>`}`:`<button class="sm" data-a="restore" data-o="${id}">恢復</button><button class="sm dg" data-a="del" data-o="${id}">永久刪除</button>`}</div></div>`}).join(''):'<p class="empty">沒有符合的訂單</p>';
 };
 $('odate').onchange=renderOrders;$('oq').oninput=renderOrders;
 $('ofilter').onclick=e=>{const b=e.target.closest('button');if(b){ofil=b.dataset.f;renderOrders()}};
 $('olist').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;const o=S.orders.find(x=>x.id===b.dataset.o);if(!o)return;const a=b.dataset.a;
  if(a==='done'){o.status='完成';o.doneTs=Date.now();putOrder(o);renderOrders()}
+ else if(a==='del')confirm2(b,'刪了救不回，再按一次',()=>{S.orders=S.orders.filter(x=>x.id!==o.id);save();if(C.ready)C.ref('orders',o.id).delete().catch(e=>toast('雲端刪除失敗：'+e.message));renderOrders();toast('#'+o.no+' 已刪除')});
  else if(a==='restore'){o.status='完成';adjStock(deltas(o,-1));putOrder(o);renderOrders()}
  else if(a==='collect')collectDlg(o);
  else if(a==='void')confirm2(b,'再按一次確認作廢',()=>{o.status='作廢';adjStock(deltas(o,1));putOrder(o);renderOrders();toast('#'+o.no+' 已作廢')});
@@ -734,9 +735,9 @@ const mergeIn=(arr,x)=>{const i=arr.findIndex(y=>y.id===x.id);if(i<0){arr.push(x
 const startSync=()=>{stopSync();C.ready=true;C.state='on';C.first=true;status();
  const cut=addDays(today(),-100);
  C.unsubs.push(C.col('orders').where('date','>=',cut).onSnapshot({includeMetadataChanges:true},snap=>{let ch=false;
-  snap.docChanges().forEach(d=>{if(d.type==='removed')return;const o=d.doc.data();const r=mergeIn(S.orders,o);if(r)ch=true;if(r==='new'&&!C.first&&o.status==='製作中'&&o.dev!==DEV&&S.cfg.sound)beep()});
+  snap.docChanges().forEach(d=>{if(d.type==='removed'){if(!d.doc.metadata.hasPendingWrites){const n=S.orders.length;S.orders=S.orders.filter(x=>x.id!==d.doc.id);if(S.orders.length!==n)ch=true}return}const o=d.doc.data();const r=mergeIn(S.orders,o);if(r)ch=true;if(r==='new'&&!C.first&&o.status==='製作中'&&o.dev!==DEV&&S.cfg.sound)beep()});
   C.pending=snap.metadata.hasPendingWrites;C.first=false;if(ch){save();refresh()}status()},e=>{C.state='err';C.err=e.message;status()}));
- C.unsubs.push(C.col('shifts').orderBy('openTs','desc').limit(60).onSnapshot(snap=>{let ch=false;snap.docChanges().forEach(d=>{if(d.type!=='removed'&&mergeIn(S.shifts,d.doc.data()))ch=true});if(ch){save();refresh()}},e=>{C.state='err';C.err=e.message;status()}));
+ C.unsubs.push(C.col('shifts').orderBy('openTs','desc').limit(60).onSnapshot(snap=>{let ch=false;snap.docChanges().forEach(d=>{if(d.type==='removed'){const n=S.shifts.length;S.shifts=S.shifts.filter(x=>x.id!==d.doc.id);if(S.shifts.length!==n)ch=true;return}if(mergeIn(S.shifts,d.doc.data()))ch=true});if(ch){save();refresh()}},e=>{C.state='err';C.err=e.message;status()}));
  C.unsubs.push(C.ref('meta','menu').onSnapshot(d=>{if(!d.exists||(d.data().upd||0)<(S.menuUpd||0)){if(S.menuUpd)cloudSet('meta','menu',menuDoc());return}const m=d.data();if((m.upd||0)>(S.menuUpd||0)){S.menu=m.items;if(m.upgrades)S.upgrades=m.upgrades;if(m.qrOpen!==undefined)S.qrOpen=m.qrOpen;if(m.tables)S.tables=m.tables;S.menuUpd=m.upd;save();renderGrid();if(view==='settings')renderSettings()}}));
  C.unsubs.push(C.ref('meta','stock').onSnapshot(d=>{if(!d.exists)return;S.stock=d.data()||{};save();renderGrid();if(view==='settings')renderMenuEdit()},()=>{}));
  let inFirst=true;C.unsubs.push(C.col('incoming').where('status','==','待確認').onSnapshot(snap=>{const before=new Set(incoming.map(x=>x.id));incoming=snap.docs.map(d=>d.data()).sort((a,b)=>a.ts-b.ts);if(!inFirst&&incoming.some(x=>!before.has(x.id))){beep();toast('有新的掃碼訂單')}inFirst=false;renderIncomingBtn();if(dkind==='incoming')incomingDlg()},e=>toast('掃碼訂單讀取失敗：'+e.message)));
@@ -813,7 +814,10 @@ $('mlist').onchange=e=>{const tr=e.target.closest('tr');if(!tr)return;const m=S.
 $('mlist').onclick=e=>{const b=e.target.closest('[data-del]');if(!b)return;confirm2(b,'確認刪除',()=>{S.menu=S.menu.filter(x=>x.id!==b.closest('tr').dataset.id);putMenu();renderMenuEdit();renderGrid()})};
 $('nadd').onclick=()=>{const n=$('nname').value.trim(),p=$('nprice').value;if(!n||p===''||+p<0){toast('請填品名和價格');return}S.menu.push({id:'u'+uid(),cat:$('ncat').value,name:n,price:+p,out:false});putMenu();$('nname').value='';$('nprice').value='';renderMenuEdit();renderGrid();toast('已新增 '+n)};
 $('mreset').onclick=e=>confirm2(e.currentTarget,'會覆蓋目前菜單，再按一次',()=>{S.menu=defMenu();putMenu();renderMenuEdit();renderGrid();toast('已恢復預設菜單')});
-$('wipe').onclick=e=>confirm2(e.currentTarget,'只清這台裝置，再按一次確認',()=>{S.orders=[];S.shifts=[];S.seq={d:'',n:0};save();refresh();toast('本機訂單紀錄已清除')});
+$('wipe').onclick=e=>confirm2(e.currentTarget,C.ready?'會刪掉所有訂單和交班紀錄（兩台都清），再按一次':'會刪掉這台的所有訂單和交班紀錄，再按一次',async()=>{
+ const n=S.orders.length;
+ if(C.ready){try{for(const c of ['orders','shifts','incoming']){const q=await C.col(c).get();const docs=q.docs;for(let k=0;k<docs.length;k+=400){const b=C.db.batch();docs.slice(k,k+400).forEach(d=>b.delete(d.ref));await b.commit()}}}catch(err){toast('雲端清除失敗：'+err.message);return}}
+ S.orders=[];S.shifts=[];S.seq={d:'',n:0};save();refresh();toast('已清除 '+n+' 筆訂單和交班紀錄')});
 
 /* ---------- customer QR ordering page ---------- */
 const CT={table:'',type:'外帶',open:true,loaded:false,watch:null,cur:null,unsub:null,uid:null,ccat:''};
