@@ -135,7 +135,7 @@ pre{background:var(--bg);border-radius:10px;padding:12px;overflow-x:auto;font-si
 }
 .ch .x{display:none;width:40px;height:40px;align-items:center;justify-content:center;font-size:22px;border-radius:10px;background:var(--bg)}
 .it .st{font-size:13px;color:var(--mute);font-weight:500}.it .st.low{color:var(--bad);font-weight:700}
-#qrin{background:var(--acc);color:#fff;font-weight:700;padding:8px 14px;border-radius:10px;min-height:40px}
+#qrin,#rsvin{background:var(--acc);color:#fff;font-weight:700;padding:8px 14px;border-radius:10px;min-height:40px}
 .tag.qr{background:#2c6bed22;color:#2c6bed}.tag.up{background:var(--bad);color:#fff}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{padding:6px 12px;border-radius:999px;border:1px solid var(--line);min-height:36px;font-size:14px}.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .upc{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
@@ -158,9 +158,11 @@ body.cmode #hd,body.cmode .v{display:none!important}
  <div class="brand" id="brand">HOW零居<small>零號商行 安平店</small></div>
  <div id="cs"><i></i><span>本機模式</span></div>
  <button id="qrin" hidden>掃碼訂單 0</button>
+ <button id="rsvin" class="qrin2" hidden>訂位待確認 0</button>
  <nav id="nav">
   <button data-go="pos" aria-current="true">點餐</button>
   <button data-go="kds">出餐看板</button>
+  <button data-go="resv">訂位</button>
   <button data-go="orders">訂單</button>
   <button data-go="report">報表</button>
   <button data-go="shift">交班</button>
@@ -196,6 +198,12 @@ body.cmode #hd,body.cmode .v{display:none!important}
  <div class="bar2"><h2 style="margin:0;flex:1">出餐看板</h2><span id="kcount" class="tag mk"></span><button class="sm" id="snd">提示音：關</button></div>
  <div class="kds" id="klist"></div>
  <div class="box" style="margin-top:16px"><h3>最近完成</h3><div id="kdone"></div></div>
+</div></section>
+
+<section class="v" id="v-resv"><div class="wrap">
+ <div class="bar2"><h2 style="margin:0;flex:1">訂位</h2><span class="tag mk" id="rvsum"></span><button class="sm pri" id="rvadd">＋ 新增訂位</button></div>
+ <div class="bar2"><button class="sm" id="rvprev">‹ 前一天</button><button class="sm" id="rvtoday">今天</button><button class="sm" id="rvtmr">明天</button><input type="date" id="rvdate" class="sm"><button class="sm" id="rvnext">後一天 ›</button></div>
+ <div id="rvpend"></div><div class="cards" id="rvlist"></div>
 </div></section>
 
 <section class="v" id="v-orders"><div class="wrap">
@@ -259,6 +267,7 @@ body.cmode #hd,body.cmode .v{display:none!important}
   <pre id="rules"></pre>
   </details>
  </div>
+ <div class="box"><h3>線上訂位</h3><div id="bookui"></div></div>
  <div class="box"><h3>掃碼點餐</h3><div id="qrui"></div></div>
  <div class="box"><h3>升級套餐</h3><p class="note" style="margin-top:0">例如主餐加價升級，送一杯飲料加一份甜點。客人點到適用分類的品項時會出現升級選項。</p><div id="upedit"></div><button class="sm pri" id="upadd">新增升級方案</button></div>
  <div class="box"><h3>庫存</h3><p class="note" style="margin-top:0">在下面菜單的「庫存」欄填數量就會開始扣庫存，賣完自動顯示售完；留空代表不追蹤。</p><div class="f"><label>剩幾份時提醒<input type="number" data-cfg="lowStock" inputmode="numeric"></label></div></div>
@@ -314,7 +323,9 @@ const MENUVER=2;
 const defMenu=()=>DEF.map((m,i)=>({id:'h'+i,cat:m[0],name:m[1],price:m[2],out:false}));
 const DEFCFG={store:{name:'HOW零居',sub:'營業時間 12:00–20:00',foot:'謝謝光臨'},printer:{ip:'',https:true,devid:'local_printer',autoCust:true,autoKit:true,drawer:false,labelIp:'',autoLabel:false,labelCats:['咖啡','茶韻特調','原葉茶','醇乳茶','鮮奶茶']},cloud:{config:'',email:''},sound:false,lowStock:3};
 const defUps=()=>[];
-const QRMODE=location.hash.startsWith('#order');
+const BOOKMODE=location.hash.startsWith('#book');
+const QRMODE=location.hash.startsWith('#order')||BOOKMODE;
+const defBook=()=>({open:true,start:'12:00',end:'18:30',step:30,cap:20,days:14,max:8,note:'最低消費 NT$150，用餐時間 90 分鐘。'});
 
 /* ---------- state ---------- */
 const load=()=>{
@@ -326,9 +337,9 @@ const load=()=>{
  for(const k in (s.cfg||{})){if(cfg[k]&&typeof cfg[k]==='object')Object.assign(cfg[k],s.cfg[k]);else cfg[k]=s.cfg[k]}
  const oldDemo=s.menu&&(s.menuVer||1)<MENUVER&&s.menu.every(m=>/^m\d+$/.test(m.id));
  if(oldDemo){s.menu=defMenu();s.menuUpd=Date.now();s.upgrades=[];s.stock={};if(s.cfg&&s.cfg.printer)s.cfg.printer.labelCats=DEFCFG.printer.labelCats.slice()}
- return{menuVer:MENUVER,menu:s.menu||defMenu(),menuUpd:s.menuUpd||0,orders:s.orders||[],seq:s.seq||{d:'',n:0},shifts:s.shifts||[],cfg,stock:s.stock||{},upgrades:s.upgrades||defUps(),qrOpen:s.qrOpen!==false,tables:s.tables||'1-8'};
+ return{menuVer:MENUVER,menu:s.menu||defMenu(),menuUpd:s.menuUpd||0,orders:s.orders||[],seq:s.seq||{d:'',n:0},shifts:s.shifts||[],cfg,stock:s.stock||{},upgrades:s.upgrades||defUps(),qrOpen:s.qrOpen!==false,tables:s.tables||'1-8',resv:s.resv||[],book:Object.assign(defBook(),s.book||{})};
 };
-const S=QRMODE?{menu:[],menuUpd:0,orders:[],seq:{d:'',n:0},shifts:[],cfg:JSON.parse(JSON.stringify(DEFCFG)),stock:{},upgrades:[],qrOpen:true,tables:''}:load();
+const S=QRMODE?{menu:[],menuUpd:0,orders:[],seq:{d:'',n:0},shifts:[],cfg:JSON.parse(JSON.stringify(DEFCFG)),stock:{},upgrades:[],qrOpen:true,tables:'',resv:[],book:defBook()}:load();
 let incoming=[];
 /* stock & upgrades & item text */
 const tracked=id=>S.stock[id]!==undefined&&S.stock[id]!==null;
@@ -375,9 +386,9 @@ const upsert=(arr,x)=>{const i=arr.findIndex(y=>y.id===x.id);i<0?arr.push(x):arr
 const putOrder=o=>{o.upd=Date.now();upsert(S.orders,o);save();cloudSet('orders',o.id,o);
  if(o.inId&&C.ready)C.ref('incoming',o.inId).set({status:o.status==='完成'?'可取餐':o.status==='作廢'?'已取消':'製作中',no:o.no,paid:o.paid!==false},{merge:true}).catch(()=>{})};
 const putShift=s=>{s.upd=Date.now();upsert(S.shifts,s);save();cloudSet('shifts',s.id,s)};
-const menuDoc=()=>({items:S.menu,upgrades:S.upgrades,qrOpen:S.qrOpen,tables:S.tables,storeName:S.cfg.store.name,upd:S.menuUpd});
+const menuDoc=()=>({items:S.menu,upgrades:S.upgrades,qrOpen:S.qrOpen,tables:S.tables,book:S.book,storeName:S.cfg.store.name,upd:S.menuUpd});
 const putMenu=()=>{S.menuUpd=Date.now();save();cloudSet('meta','menu',menuDoc())};
-const refresh=()=>{renderCart();renderGrid();if(view==='kds')renderKds();if(view==='orders')renderOrders();if(view==='report')renderReport();if(view==='shift')renderShift()};
+const refresh=()=>{renderCart();renderGrid();if(view==='kds')renderKds();if(view==='orders')renderOrders();if(view==='report')renderReport();if(view==='shift')renderShift();if(view==='resv')renderResv();renderResvBtn()};
 
 /* ---------- views ---------- */
 const go=v=>{view=v;document.querySelectorAll('.v').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));document.querySelectorAll('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.go===v));refresh();if(v==='settings')renderSettings();window.scrollTo(0,0)};
@@ -716,6 +727,67 @@ const acceptIncoming=async x=>{if(!x)return;
 };
 window.__pos={S,acceptIncoming,labXml,custXml,kitXml,setInc:a=>{incoming=a;renderIncomingBtn()}};
 
+/* ---------- reservations (訂位) ---------- */
+const slotsOf=b=>{const o=[];let [h,m]=String(b.start||'12:00').split(':').map(Number);const [eh,em]=String(b.end||'18:30').split(':').map(Number);const st=Math.max(10,+b.step||30);let g=0;while((h*60+m)<=(eh*60+em)&&g++<96){o.push(pad(h)+':'+pad(m));m+=st;h+=Math.floor(m/60);m%=60}return o};
+const ACTIVE=['待確認','已確認','已到店'];
+const loadOf=(date,time,skip)=>sum(S.resv.filter(r=>r.date===date&&r.time===time&&r.id!==skip&&ACTIVE.includes(r.status)),r=>+r.people||0);
+const putResv=r=>{r.upd=Date.now();upsert(S.resv,r);save();cloudSet('resv',r.id,r);pushLoad()};
+let loadT=null;
+const pushLoad=()=>{if(!C.ready)return;clearTimeout(loadT);loadT=setTimeout(()=>{const t=today(),sl={};S.resv.filter(r=>r.date>=t&&ACTIVE.includes(r.status)).forEach(r=>{const k=r.date+' '+r.time;sl[k]=(sl[k]||0)+(+r.people||0)});C.ref('meta','bookload').set({slots:sl,upd:Date.now()}).catch(()=>{})},800)};
+let rdate=today(),pendingResv=[];
+const renderResvBtn=()=>{pendingResv=S.resv.filter(r=>r.status==='待確認'&&r.date>=today());const b=$('rsvin');b.hidden=!pendingResv.length;b.textContent='訂位待確認 '+pendingResv.length};
+const renderResv=()=>{
+ const l=S.resv.filter(r=>r.date===rdate).sort((a,b)=>a.time.localeCompare(b.time)||a.ts-b.ts),act=l.filter(r=>ACTIVE.includes(r.status));
+ $('rvdate').value=rdate;
+ $('rvsum').textContent=`${act.length} 組 · ${sum(act,r=>+r.people||0)} 人`;
+ const pend=S.resv.filter(r=>r.status==='待確認'&&r.date>=today()&&r.date!==rdate);
+ $('rvpend').innerHTML=pend.length?`<div class="ban" style="border-radius:12px;margin-bottom:12px"><span>其他日期還有 ${pend.length} 筆待確認</span><button id="rvgo">查看</button></div>`:'';
+ if($('rvgo'))$('rvgo').onclick=()=>{rdate=pend.sort((a,b)=>a.date.localeCompare(b.date))[0].date;renderResv()};
+ const tag=s=>s==='待確認'?'mk':s==='已確認'||s==='已到店'?'dn':'vd';
+ $('rvlist').innerHTML=l.length?l.map(r=>{const id=esc(r.id);return`<div class="oc"><div class="oh"><span class="no">${esc(r.time)}</span><span>${r.src==='online'?'<span class="tag qr">線上</span> ':''}<span class="tag ${tag(r.status)}" style="text-decoration:none">${esc(r.status)}</span></span></div>
+ <div style="font-size:19px;font-weight:700;margin-top:4px">${esc(r.name)} · ${esc(r.people)} 位</div>
+ <div style="color:var(--mute);font-size:15px">${esc(r.phone||'')}${r.table?' · '+esc(r.table)+' 桌':''}</div>${r.note?`<div class="note" style="margin-top:4px">備註：${esc(r.note)}</div>`:''}
+ <div class="act">${r.status==='待確認'?`<button class="sm okb" data-r="已確認" data-id="${id}">確認</button>`:''}${r.status==='已確認'?`<button class="sm okb" data-r="已到店" data-id="${id}">已到店</button><button class="sm" data-r="未到" data-id="${id}">未到</button>`:''}${['取消','未到'].includes(r.status)?`<button class="sm" data-r="已確認" data-id="${id}">恢復</button>`:''}<button class="sm" data-edit="${id}">編輯</button>${r.status!=='取消'?`<button class="sm dg" data-r="取消" data-id="${id}">${r.status==='待確認'?'婉拒':'取消'}</button>`:''}</div></div>`}).join(''):'<p class="empty">這天還沒有訂位</p>';
+};
+$('rvdate').onchange=e=>{rdate=e.target.value||today();renderResv()};
+$('rvtoday').onclick=()=>{rdate=today();renderResv()};$('rvtmr').onclick=()=>{rdate=addDays(today(),1);renderResv()};
+$('rvprev').onclick=()=>{rdate=addDays(rdate,-1);renderResv()};$('rvnext').onclick=()=>{rdate=addDays(rdate,1);renderResv()};
+$('rvadd').onclick=()=>resvDlg();
+$('rvlist').onclick=e=>{const b=e.target.closest('button');if(!b)return;const r=S.resv.find(x=>x.id===(b.dataset.id||b.dataset.edit));if(!r)return;
+ if(b.dataset.edit){resvDlg(r);return}
+ const go=()=>{r.status=b.dataset.r;putResv(r);renderResv();renderResvBtn();toast(r.name+' '+r.status)};
+ if(b.dataset.r==='取消')confirm2(b,'再按一次確認',go);else go()};
+$('rsvin').onclick=()=>{go('resv');const p=S.resv.filter(r=>r.status==='待確認'&&r.date>=today()).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time))[0];if(p){rdate=p.date;renderResv()}};
+const resvDlg=r=>{const B=S.book,e=!!r;r=r?{...r}:{id:'v'+uid(),date:rdate<today()?today():rdate,time:'',people:2,name:'',phone:'',note:'',table:'',status:'已確認',src:'pos',ts:Date.now(),dev:DEV};
+ const draw=()=>{const sl=slotsOf(B);if(r.time&&!sl.includes(r.time))sl.push(r.time);sl.sort();
+  openD(`<h3>${e?'編輯訂位':'新增訂位'}</h3>
+  <div class="f" style="margin-top:10px"><label>日期<input type="date" id="vd" class="inp" value="${esc(r.date)}"></label><label>人數<input type="number" id="vp" class="inp" inputmode="numeric" min="1" value="${esc(r.people)}"></label></div>
+  <div class="g2">時間</div><div class="opts">${sl.map(t=>{const ld=loadOf(r.date,t,r.id),full=B.cap&&ld>=+B.cap;return`<button data-t="${t}" aria-pressed="${r.time===t}">${t}${ld?` <small>(${ld}${B.cap?'/'+B.cap:''})</small>`:''}${full?' 滿':''}</button>`}).join('')}</div>
+  <div class="f" style="margin-top:12px"><label>姓名<input id="vn" class="inp" value="${esc(r.name)}" placeholder="王小姐"></label><label>電話<input id="vt" class="inp" type="tel" value="${esc(r.phone)}" placeholder="0912345678"></label><label>桌號（選填）<input id="vb" class="inp" value="${esc(r.table||'')}"></label></div>
+  <div class="g2">備註</div><input type="text" id="vo" value="${esc(r.note)}" placeholder="例：慶生、帶嬰兒車、靠窗">
+  <div style="display:flex;gap:8px;margin-top:16px"><button class="btn g" id="vc" style="width:35%">取消</button><button class="btn" id="vok">${e?'儲存':'建立訂位'}</button></div>`);
+  const keep=()=>{r.date=$('vd').value||r.date;r.people=Math.max(1,parseInt($('vp').value,10)||1);r.name=$('vn').value.trim();r.phone=$('vt').value.trim();r.table=$('vb').value.trim();r.note=$('vo').value.trim()};
+  $('dlg').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{keep();r.time=b.dataset.t;draw()});
+  $('vd').onchange=()=>{keep();draw()};
+  $('vc').onclick=closeD;
+  $('vok').onclick=()=>{keep();if(!r.time){toast('請選時間');return}if(!r.name){toast('請填姓名');return}
+   const ld=loadOf(r.date,r.time,r.id);if(B.cap&&ld+r.people>+B.cap&&!$('vok').dataset.over){$('vok').dataset.over=1;$('vok').textContent='這時段會超過上限，再按一次仍要建立';return}
+   putResv(r);closeD();rdate=r.date;renderResv();renderResvBtn();toast(e?'已更新訂位':'已建立訂位')};
+ };draw()};
+const bookUrl=()=>{const c=parseCfg(S.cfg.cloud.config||'');if(!c)return'';return location.origin+location.pathname+'#book?k='+encodeURIComponent(c.apiKey)+'&p='+encodeURIComponent(c.projectId)+'&a='+encodeURIComponent(c.appId)};
+const renderBookUI=()=>{const B=S.book,ok=C.state==='on';
+ $('bookui').innerHTML=`${ok?'':'<p class="note" style="margin-top:0;color:var(--bad)">線上訂位要先完成雲端同步並登入；店員在 POS 登記不受影響。</p>'}
+ <label class="ck"><input type="checkbox" id="bkopen" ${B.open?'checked':''}>開放客人線上訂位</label>
+ <div class="f"><label>第一個時段<input id="bks" class="inp" type="time" value="${esc(B.start)}"></label><label>最後一個時段<input id="bke" class="inp" type="time" value="${esc(B.end)}"></label><label>每隔幾分鐘<input id="bkt" class="inp" type="number" inputmode="numeric" value="${esc(B.step)}"></label><label>每個時段最多幾人<input id="bkc" class="inp" type="number" inputmode="numeric" value="${esc(B.cap)}"></label><label>開放預約幾天內<input id="bkd" class="inp" type="number" inputmode="numeric" value="${esc(B.days)}"></label><label>一組最多幾人<input id="bkm" class="inp" type="number" inputmode="numeric" value="${esc(B.max)}"></label></div>
+ <label class="note" style="display:block;margin-top:8px">給客人看的訂位須知</label><input id="bkn" class="inp" value="${esc(B.note)}">
+ <div class="bar2" style="margin-top:10px"><button class="sm pri" id="bkcopy" ${ok?'':'disabled'}>複製訂位連結</button><button class="sm" id="bkqr" ${ok?'':'disabled'}>產生訂位 QR Code</button></div>
+ <p class="note">把訂位連結放到 IG 個人檔案、Google 商家或 LINE 官方帳號。客人送出後，上方會跳「訂位待確認」，按確認才算訂到。</p><div id="bkqrbox"></div>`;
+ const sv=()=>{Object.assign(B,{open:$('bkopen').checked,start:$('bks').value||'12:00',end:$('bke').value||'18:30',step:Math.max(10,+$('bkt').value||30),cap:Math.max(0,+$('bkc').value||0),days:Math.max(1,+$('bkd').value||14),max:Math.max(1,+$('bkm').value||8),note:$('bkn').value.trim()});putMenu();toast('訂位設定已儲存')};
+ ['bkopen','bks','bke','bkt','bkc','bkd','bkm','bkn'].forEach(i=>$(i).onchange=sv);
+ $('bkcopy').onclick=()=>copyText(bookUrl(),'訂位連結');
+ $('bkqr').onclick=async()=>{try{if(!window.QRCode)await loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js');const g=$('bkqrbox');g.innerHTML='<div class="qrc" style="max-width:240px;margin-top:10px"><div id="bkq"></div><b>線上訂位</b><small>掃碼預約座位</small></div>';new QRCode($('bkq'),{text:bookUrl(),width:200,height:200,correctLevel:QRCode.CorrectLevel.M})}catch(err){toast('無法產生 QR Code')}};
+};
+
 /* ---------- cloud (Firebase) ---------- */
 const C={ready:false,db:null,unsubs:[],state:'off',err:'',first:true};
 C.col=c=>C.db.collection('stores').doc('main').collection(c);
@@ -732,13 +804,14 @@ const loadScript=src=>new Promise((res,rej)=>{const s=document.createElement('sc
 const parseCfg=t=>{const g=k=>{const m=String(t).match(new RegExp(k+'["\']?\\s*[:=]\\s*["\']([^"\']+)["\']'));return m?m[1]:''};const c={apiKey:g('apiKey'),authDomain:g('authDomain'),projectId:g('projectId'),storageBucket:g('storageBucket'),messagingSenderId:g('messagingSenderId'),appId:g('appId')};return c.apiKey&&c.projectId?c:null};
 const stopSync=()=>{C.unsubs.forEach(u=>{try{u()}catch(e){}});C.unsubs=[];C.ready=false;incoming=[];renderIncomingBtn()};
 const mergeIn=(arr,x)=>{const i=arr.findIndex(y=>y.id===x.id);if(i<0){arr.push(x);return 'new'}if((x.upd||0)>(arr[i].upd||0)){arr[i]=x;return 'upd'}return ''};
-const startSync=()=>{stopSync();C.ready=true;C.state='on';C.first=true;status();
+const startSync=()=>{stopSync();C.ready=true;C.state='on';C.first=true;C.rfirst=true;status();
  const cut=addDays(today(),-100);
  C.unsubs.push(C.col('orders').where('date','>=',cut).onSnapshot({includeMetadataChanges:true},snap=>{let ch=false;
   snap.docChanges().forEach(d=>{if(d.type==='removed'){if(!d.doc.metadata.hasPendingWrites){const n=S.orders.length;S.orders=S.orders.filter(x=>x.id!==d.doc.id);if(S.orders.length!==n)ch=true}return}const o=d.doc.data();const r=mergeIn(S.orders,o);if(r)ch=true;if(r==='new'&&!C.first&&o.status==='製作中'&&o.dev!==DEV&&S.cfg.sound)beep()});
   C.pending=snap.metadata.hasPendingWrites;C.first=false;if(ch){save();refresh()}status()},e=>{C.state='err';C.err=e.message;status()}));
  C.unsubs.push(C.col('shifts').orderBy('openTs','desc').limit(60).onSnapshot(snap=>{let ch=false;snap.docChanges().forEach(d=>{if(d.type==='removed'){const n=S.shifts.length;S.shifts=S.shifts.filter(x=>x.id!==d.doc.id);if(S.shifts.length!==n)ch=true;return}if(mergeIn(S.shifts,d.doc.data()))ch=true});if(ch){save();refresh()}},e=>{C.state='err';C.err=e.message;status()}));
- C.unsubs.push(C.ref('meta','menu').onSnapshot(d=>{if(!d.exists||(d.data().upd||0)<(S.menuUpd||0)){if(S.menuUpd)cloudSet('meta','menu',menuDoc());return}const m=d.data();if((m.upd||0)>(S.menuUpd||0)){S.menu=m.items;if(m.upgrades)S.upgrades=m.upgrades;if(m.qrOpen!==undefined)S.qrOpen=m.qrOpen;if(m.tables)S.tables=m.tables;S.menuUpd=m.upd;save();renderGrid();if(view==='settings')renderSettings()}}));
+ C.unsubs.push(C.ref('meta','menu').onSnapshot(d=>{if(!d.exists||(d.data().upd||0)<(S.menuUpd||0)){if(S.menuUpd)cloudSet('meta','menu',menuDoc());return}const m=d.data();if((m.upd||0)>(S.menuUpd||0)){S.menu=m.items;if(m.upgrades)S.upgrades=m.upgrades;if(m.qrOpen!==undefined)S.qrOpen=m.qrOpen;if(m.tables)S.tables=m.tables;if(m.book)S.book=Object.assign(defBook(),m.book);S.menuUpd=m.upd;save();renderGrid();if(view==='settings')renderSettings()}}));
+ C.unsubs.push(C.col('resv').where('date','>=',addDays(today(),-60)).onSnapshot(snap=>{let ch=false,nw=false;snap.docChanges().forEach(d=>{if(d.type==='removed'){const n=S.resv.length;S.resv=S.resv.filter(x=>x.id!==d.doc.id);if(S.resv.length!==n)ch=true;return}const r=mergeIn(S.resv,d.doc.data());if(r)ch=true;if(r==='new'&&!C.rfirst&&d.doc.data().status==='待確認')nw=true});C.rfirst=false;if(nw){beep();toast('有新的線上訂位')}if(ch){save();refresh();pushLoad()}},e=>toast('訂位讀取失敗：'+e.message)));
  C.unsubs.push(C.ref('meta','stock').onSnapshot(d=>{if(!d.exists)return;S.stock=d.data()||{};save();renderGrid();if(view==='settings')renderMenuEdit()},()=>{}));
  let inFirst=true;C.unsubs.push(C.col('incoming').where('status','==','待確認').onSnapshot(snap=>{const before=new Set(incoming.map(x=>x.id));incoming=snap.docs.map(d=>d.data()).sort((a,b)=>a.ts-b.ts);if(!inFirst&&incoming.some(x=>!before.has(x.id))){beep();toast('有新的掃碼訂單')}inFirst=false;renderIncomingBtn();if(dkind==='incoming')incomingDlg()},e=>toast('掃碼訂單讀取失敗：'+e.message)));
 };
@@ -754,12 +827,12 @@ const renderCloud=()=>{const el=$('cloudui');if(!el)return;const st=C.state,cf=S
  <div class="bar2" style="margin-top:8px"><button class="sm pri" id="cfgsave">${cf.config?'更新設定並連線':'連線'}</button>${cf.config?'<button class="sm dg" id="cfgoff">停用雲端</button>':''}</div>
  ${st==='login'?`<div class="f"><label>帳號 Email<input id="lem" type="email" class="inp" value="${esc(cf.email)}" autocomplete="username"></label><label>密碼<input id="lpw" type="password" class="inp" autocomplete="current-password"></label><button class="btn" id="lin" style="min-height:44px">登入</button></div>`:''}
  ${st==='on'?`<div class="bar2"><button class="sm" id="upall">上傳本機資料到雲端</button><button class="sm" id="dlall">從雲端下載全部紀錄</button><button class="sm" id="lout">登出</button></div>`:''}`;
- $('rules').textContent=`rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    function staff() {\n      return request.auth != null\n        && request.auth.token.email == '${cf.email||'你的店家帳號@gmail.com'}';\n    }\n    match /stores/{store}/{document=**} {\n      allow read, write: if staff();\n    }\n    match /stores/{store}/meta/{doc} {\n      allow read: if doc == 'menu' || doc == 'stock';\n    }\n    match /stores/{store}/incoming/{id} {\n      allow create: if request.auth != null\n        && request.resource.data.uid == request.auth.uid\n        && request.resource.data.status == '待確認'\n        && request.resource.data.items.size() <= 30;\n      allow get: if request.auth != null\n        && resource.data.uid == request.auth.uid;\n    }\n  }\n}`;
+ $('rules').textContent=`rules_version = '2';\nservice cloud.firestore {\n  match /databases/{database}/documents {\n    function staff() {\n      return request.auth != null\n        && request.auth.token.email == '${cf.email||'你的店家帳號@gmail.com'}';\n    }\n    match /stores/{store}/{document=**} {\n      allow read, write: if staff();\n    }\n    match /stores/{store}/meta/{doc} {\n      allow read: if doc == 'menu' || doc == 'stock' || doc == 'bookload';\n    }\n    match /stores/{store}/resv/{id} {\n      allow create: if request.auth != null\n        && request.resource.data.uid == request.auth.uid\n        && request.resource.data.status == '待確認'\n        && request.resource.data.people <= 20;\n      allow get: if request.auth != null\n        && resource.data.uid == request.auth.uid;\n    }\n    match /stores/{store}/incoming/{id} {\n      allow create: if request.auth != null\n        && request.resource.data.uid == request.auth.uid\n        && request.resource.data.status == '待確認'\n        && request.resource.data.items.size() <= 30;\n      allow get: if request.auth != null\n        && resource.data.uid == request.auth.uid;\n    }\n  }\n}`;
  $('cfgsave').onclick=()=>{const v=$('cfgt').value.trim();if(!parseCfg(v)){toast('看不懂這段設定，請整段貼上 firebaseConfig');return}const changed=v!==cf.config;cf.config=v;save();if(changed&&window.firebase&&firebase.apps.length){toast('設定已更新，重新整理頁面後生效');return}cloudInit()};
  if($('cfgoff'))$('cfgoff').onclick=e=>confirm2(e.currentTarget,'確定停用？再按一次',()=>{cf.config='';save();stopSync();if(window.firebase&&firebase.apps.length)firebase.auth().signOut().catch(()=>{});C.state='off';status();toast('已停用雲端，資料仍保留在本機')});
  if($('lin'))$('lin').onclick=async()=>{const em=$('lem').value.trim(),pw=$('lpw').value;cf.email=em;save();try{await firebase.auth().signInWithEmailAndPassword(em,pw);toast('登入成功')}catch(e){toast('登入失敗：'+(e.code||e.message))}};
  if($('lout'))$('lout').onclick=()=>firebase.auth().signOut();
- if($('upall'))$('upall').onclick=async()=>{try{const all=[...S.orders.map(o=>['orders',o]),...S.shifts.map(s=>['shifts',s])];for(let i=0;i<all.length;i+=400){const b=C.db.batch();all.slice(i,i+400).forEach(([c,x])=>b.set(C.ref(c,x.id),JSON.parse(JSON.stringify(x))));await b.commit()}S.menuUpd=S.menuUpd||Date.now();await C.ref('meta','menu').set(menuDoc());await C.ref('meta','stock').set(S.stock);toast('已上傳 '+all.length+' 筆')}catch(e){toast('上傳失敗：'+e.message)}};
+ if($('upall'))$('upall').onclick=async()=>{try{const all=[...S.orders.map(o=>['orders',o]),...S.shifts.map(s=>['shifts',s]),...S.resv.map(r=>['resv',r])];for(let i=0;i<all.length;i+=400){const b=C.db.batch();all.slice(i,i+400).forEach(([c,x])=>b.set(C.ref(c,x.id),JSON.parse(JSON.stringify(x))));await b.commit()}S.menuUpd=S.menuUpd||Date.now();await C.ref('meta','menu').set(menuDoc());await C.ref('meta','stock').set(S.stock);toast('已上傳 '+all.length+' 筆')}catch(e){toast('上傳失敗：'+e.message)}};
  if($('dlall'))$('dlall').onclick=async()=>{try{const[a,b]=await Promise.all([C.col('orders').get(),C.col('shifts').get()]);let n=0;a.forEach(d=>{if(mergeIn(S.orders,d.data()))n++});b.forEach(d=>{if(mergeIn(S.shifts,d.data()))n++});save();refresh();toast('已同步 '+n+' 筆')}catch(e){toast('下載失敗：'+e.message)}};
 };
 $('rulecopy').onclick=()=>copyText($('rules').textContent,'Firestore 規則');
@@ -768,7 +841,7 @@ $('rulecopy').onclick=()=>copyText($('rules').textContent,'Firestore 規則');
 const getP=p=>p.split('.').reduce((o,k)=>o[k],S.cfg);
 const setP=(p,v)=>{const ks=p.split('.'),last=ks.pop();ks.reduce((o,k)=>o[k],S.cfg)[last]=v};
 const renderSettings=()=>{document.querySelectorAll('[data-cfg]').forEach(i=>{const v=getP(i.dataset.cfg);if(i.type==='checkbox')i.checked=!!v;else i.value=v??''});
- const ip=S.cfg.printer.ip.trim();$('pcert').href=ip?(S.cfg.printer.https?'https':'http')+'://'+ip+'/':'#';renderCloud();renderMenuEdit();renderLabCats();renderUpEdit();renderQR()};
+ const ip=S.cfg.printer.ip.trim();$('pcert').href=ip?(S.cfg.printer.https?'https':'http')+'://'+ip+'/':'#';renderCloud();renderMenuEdit();renderLabCats();renderUpEdit();renderQR();renderBookUI()};
 document.querySelectorAll('[data-cfg]').forEach(i=>i.onchange=()=>{setP(i.dataset.cfg,i.type==='checkbox'?i.checked:i.value.trim());save();if(i.dataset.cfg==='store.name')putMenu();renderBrand();renderSettings();toast('已儲存')});
 $('ptest').onclick=async()=>{try{const d=pdoc();d.t(S.cfg.store.name,{align:'center',dw:'true',dh:'true'}).t('出單機測試成功',{align:'center'}).t(dt(Date.now()),{align:'center'}).t(prow('中文對齊測試','$1,234')).cut();await sendPrint(d.xml());toast('測試出單成功')}catch(e){toast('測試失敗：'+e.message)}};
 $('bkdl').onclick=()=>download(`POS備份_${today()}.json`,JSON.stringify({app:'howzero-pos',at:Date.now(),data:{menu:S.menu,menuUpd:S.menuUpd,orders:S.orders,shifts:S.shifts,seq:S.seq,cfg:{store:S.cfg.store,printer:S.cfg.printer}}}),'application/json');
@@ -818,6 +891,59 @@ $('wipe').onclick=e=>confirm2(e.currentTarget,C.ready?'會刪掉所有訂單和�
  const n=S.orders.length;
  if(C.ready){try{for(const c of ['orders','shifts','incoming']){const q=await C.col(c).get();const docs=q.docs;for(let k=0;k<docs.length;k+=400){const b=C.db.batch();docs.slice(k,k+400).forEach(d=>b.delete(d.ref));await b.commit()}}}catch(err){toast('雲端清除失敗：'+err.message);return}}
  S.orders=[];S.shifts=[];S.seq={d:'',n:0};save();refresh();toast('已清除 '+n+' 筆訂單和交班紀錄')});
+
+/* ---------- customer booking page ---------- */
+const BK={load:{},uid:null,watch:null,unsub:null,store:'',loaded:false,date:'',time:'',people:2};
+const myBk='howzero-mybookings';
+const myBooks=()=>{try{return(JSON.parse(localStorage.getItem(myBk))||[]).filter(x=>x.date>=today())}catch(e){return[]}};
+const renderBook=()=>{
+ $('cstore').textContent=(BK.store||'HOW零居')+' 線上訂位';$('ctab').textContent='';$('ccbar').hidden=true;
+ if(BK.watch){renderBookStatus();return}
+ if(!BK.loaded){$('cbody').innerHTML='<p class="empty">載入中…</p>';return}
+ const B=S.book;if(!B.open){$('cbody').innerHTML='<div class="stat"><h2>目前暫停線上訂位</h2><p>請直接私訊或來電，謝謝！</p></div>';return}
+ const days=[];for(let i=0;i<(+B.days||14);i++)days.push(addDays(today(),i));if(!days.includes(BK.date))BK.date=days[0];
+ const now=new Date(),nowHM=pad(now.getHours())+':'+pad(now.getMinutes()),wd='日一二三四五六';
+ const sl=slotsOf(B).filter(t=>BK.date!==today()||t>nowHM);
+ const left=t=>B.cap?(+B.cap)-((BK.load||{})[BK.date+' '+t]||0):99;
+ if(BK.time&&(!sl.includes(BK.time)||left(BK.time)<BK.people))BK.time='';
+ const mine=myBooks();
+ $('cbody').innerHTML=`${mine.length?`<button class="sm" id="bkmine" style="width:100%;margin-bottom:10px">查看我的訂位（${mine.length}）</button>`:''}
+ ${B.note?`<div class="box" style="margin-bottom:12px">${esc(B.note)}</div>`:''}
+ <div class="g2">人數</div><div class="step" style="justify-content:flex-start"><button id="bpm">−</button><em style="font-size:20px">${BK.people}</em><button id="bpp">＋</button><span class="note" style="margin:0 0 0 8px">一組最多 ${esc(B.max)} 位，更多請私訊</span></div>
+ <div class="g2">日期</div><div class="cats">${days.map(d=>{const w=wd[new Date(d+'T00:00:00').getDay()];return`<button class="chip" data-d="${d}" aria-pressed="${d===BK.date}">${d===today()?'今天':d.slice(5).replace('-','/')} ${w}</button>`}).join('')}</div>
+ <div class="g2">時間</div><div class="opts">${sl.length?sl.map(t=>{const ok=left(t)>=BK.people;return`<button data-t="${t}" aria-pressed="${t===BK.time}" ${ok?'':'disabled'}>${t}${ok?'':' 已滿'}</button>`}).join(''):'<p class="note">這天已沒有可訂的時段</p>'}</div>
+ <div class="g2">姓名</div><input id="bnm" class="inp" maxlength="16" placeholder="王小姐">
+ <div class="g2">手機</div><input id="btel" class="inp" type="tel" maxlength="15" placeholder="0912345678">
+ <div class="g2">備註（選填）</div><input id="bnote" class="inp" maxlength="80" placeholder="例：慶生、帶嬰兒車">
+ <button class="btn" id="bsend" style="margin-top:16px">送出訂位</button><p class="note">送出後由店家確認，這個頁面會顯示確認結果。</p>`;
+ const keep={n:$('bnm'),t:$('btel'),o:$('bnote')};['n','t','o'].forEach(k=>{keep[k].value=BK['f'+k]||'';keep[k].oninput=e=>BK['f'+k]=e.target.value});
+ if($('bkmine'))$('bkmine').onclick=()=>watchBook(mine[mine.length-1].id);
+ $('bpm').onclick=()=>{if(BK.people>1){BK.people--;renderBook()}};$('bpp').onclick=()=>{if(BK.people<(+B.max||8)){BK.people++;renderBook()}};
+ $('cbody').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{BK.date=b.dataset.d;BK.time='';renderBook()});
+ $('cbody').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{BK.time=b.dataset.t;renderBook()});
+ $('bsend').onclick=async()=>{const name=(BK.fn||'').trim(),tel=(BK.ft||'').trim();
+  if(!BK.time){toast('請選時間');return}if(!name){toast('請填姓名');return}if(!/^[0-9+\-\s]{8,15}$/.test(tel)){toast('請填正確的手機號碼');return}
+  $('bsend').disabled=true;const id='v'+uid();
+  const doc={id,uid:BK.uid,ts:Date.now(),date:BK.date,time:BK.time,people:BK.people,name,phone:tel,note:(BK.fo||'').trim(),status:'待確認',src:'online'};
+  try{await withTimeout(C.ref('resv',id).set(doc),10000);try{localStorage.setItem(myBk,JSON.stringify([...myBooks(),{id,date:doc.date}]))}catch(e){}BK.fo='';watchBook(id)}
+  catch(e){$('bsend').disabled=false;toast('送出失敗，請再試一次或直接私訊')}};
+};
+const watchBook=id=>{if(BK.unsub)BK.unsub();BK.watch=id;BK.cur=null;renderBook();BK.unsub=C.ref('resv',id).onSnapshot(d=>{BK.cur=d.exists?d.data():null;renderBookStatus()},()=>{})};
+const renderBookStatus=()=>{const x=BK.cur,M={'待確認':['已收到你的訂位','店家確認後這裡會更新，可以先截圖這個畫面'],'已確認':['訂位成功！','期待你的光臨'],'已到店':['歡迎光臨',''],'取消':['這筆訂位已取消','如有疑問請私訊店家'],'未到':['這筆訂位已取消','如有疑問請私訊店家']};
+ const st=x?M[x.status]||[x.status,'']:['讀取中…',''];
+ $('cbody').innerHTML=`<div class="stat"><h2>${esc(st[0])}</h2><p>${esc(st[1])}</p></div>${x?`<div class="box"><div class="row k"><span>日期</span><span>${esc(x.date)}</span></div><div class="row k"><span>時間</span><span>${esc(x.time)}</span></div><div class="row k"><span>人數</span><span>${esc(x.people)} 位</span></div><div class="row k"><span>姓名</span><span>${esc(x.name)}</span></div></div>`:''}<button class="btn g" id="bagain">再訂一筆</button>`;
+ $('bagain').onclick=()=>{if(BK.unsub)BK.unsub();BK.unsub=null;BK.watch=null;BK.time='';renderBook()}};
+const bookInit=async()=>{
+ document.body.classList.add('cmode');
+ const q=new URLSearchParams(location.hash.split('?')[1]||'');const c={apiKey:q.get('k'),projectId:q.get('p'),appId:q.get('a')};c.authDomain=c.projectId+'.firebaseapp.com';
+ renderBook();
+ if(!c.apiKey||!c.projectId){$('cbody').innerHTML='<p class="empty">連結不完整，請直接私訊店家訂位</p>';return}
+ try{const B='https://www.gstatic.com/firebasejs/10.12.2/';await loadScript(B+'firebase-app-compat.js');await loadScript(B+'firebase-auth-compat.js');await loadScript(B+'firebase-firestore-compat.js');
+  firebase.initializeApp(c);C.db=firebase.firestore();const cr=await firebase.auth().signInAnonymously();BK.uid=cr.user.uid;
+  C.ref('meta','menu').onSnapshot(d=>{const m=d.exists?d.data():{};S.book=Object.assign(defBook(),m.book||{});if(!d.exists)S.book.open=false;BK.store=m.storeName||'';BK.loaded=true;if(!BK.watch)renderBook()},()=>{$('cbody').innerHTML='<p class="empty">讀取失敗，請直接私訊店家訂位</p>'});
+  C.ref('meta','bookload').onSnapshot(d=>{BK.load=d.exists?(d.data().slots||{}):{};if(!BK.watch&&BK.loaded)renderBook()},()=>{});
+ }catch(e){$('cbody').innerHTML=`<p class="empty">連線失敗，請直接私訊店家訂位<br><small>${esc(e.message)}</small></p>`}
+};
 
 /* ---------- customer QR ordering page ---------- */
 const CT={table:'',type:'外帶',open:true,loaded:false,watch:null,cur:null,unsub:null,uid:null,ccat:''};
@@ -882,7 +1008,7 @@ const custInit=async()=>{
 };
 
 try{if('serviceWorker' in navigator&&location.protocol==='https:'&&!/claude/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
-if(QRMODE)custInit();else{renderBrand();renderCats();renderGrid();renderCart();status();cloudInit()}
+if(BOOKMODE)bookInit();else if(QRMODE)custInit();else{renderBrand();renderCats();renderGrid();renderCart();renderResvBtn();status();cloudInit()}
 }
 </script>
 </body>
