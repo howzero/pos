@@ -223,8 +223,9 @@ body.cmode #hd,body.cmode .v{display:none!important}
   <div class="box"><h3>分類營收</h3><div id="rcat"></div></div>
  </div>
  <div class="box"><h3>時段來客（單數）</h3><div id="rhour"></div></div>
+ <div class="box"><h3>支出明細</h3><div id="rexpcat"></div><table class="stack" style="margin-top:10px"><thead><tr><th>日期</th><th>類別</th><th>說明</th><th class="r">金額</th></tr></thead><tbody id="rexp"></tbody></table></div>
  <div class="box"><h3>品項銷售排行</h3><table class="stack"><thead><tr><th>品項</th><th>分類</th><th class="r">數量</th><th class="r">金額</th></tr></thead><tbody id="rtop"></tbody></table></div>
- <div class="bar2"><button class="sm pri" id="xorders">下載訂單明細 CSV</button><button class="sm" id="xitems">下載品項彙總 CSV</button><button class="sm" id="rcopy">複製報表文字</button></div>
+ <div class="bar2"><button class="sm pri" id="xorders">下載訂單明細 CSV</button><button class="sm" id="xitems">下載品項彙總 CSV</button><button class="sm" id="xexp">下載支出明細 CSV</button><button class="sm" id="rcopy">複製報表文字</button></div>
  <p class="note">CSV 可以直接用 Excel 或 Google 試算表打開。</p>
 </div></section>
 
@@ -626,6 +627,8 @@ const rangeOf=k=>{const t=today(),d=new Date();
  if(k==='lastmonth'){const f=new Date(d.getFullYear(),d.getMonth()-1,1),l=new Date(d.getFullYear(),d.getMonth(),0);return[ymd(f),ymd(l)]}
  if(k==='custom')return[$('rfrom').value||t,$('rto').value||t];
  return[t,t]};
+const EXPCATS=['食材','耗材包材','雜支','薪資','租金水電','其他'];
+const expIn=(from,to)=>S.shifts.flatMap(sh=>(sh.moves||[]).filter(m=>m.type==='支出').map(m=>({...m,date:ymd(new Date(m.ts))}))).filter(m=>m.date>=from&&m.date<=to).sort((a,b)=>a.ts-b.ts);
 const stats=(from,to)=>{
  const all=S.orders.filter(o=>o.date>=from&&o.date<=to),L=all.filter(o=>o.status!=='作廢'&&o.paid!==false);
  const pay={},catm={},items={},day={},hour={};
@@ -635,19 +638,22 @@ const stats=(from,to)=>{
   o.items.forEach((it,i)=>{const rq=sum((o.refunds||[]).flatMap(r=>r.items||[]).filter(x=>x.i===i),x=>x.qty);const q=it.qty-rq,a=it.unit*q*ratio;
    catm[it.cat]=(catm[it.cat]||0)+a;const k=items[it.name]||(items[it.name]={c:it.cat,q:0,a:0});k.q+=q;k.a+=a})});
  const rev=sum(L,net);
- return{all,L,rev,cnt:L.length,disc:sum(L,o=>o.disc),ref:sum(L,refAmt), void:all.filter(o=>o.status==='作廢').length,unpaid:all.filter(o=>o.status!=='作廢'&&o.paid===false).length,pay,catm,day,hour,items:Object.entries(items).filter(x=>x[1].q>0).sort((a,b)=>b[1].a-a[1].a)}};
+ const exps=expIn(from,to),exp=sum(exps,m=>m.amt),expCat={};exps.forEach(m=>expCat[m.cat||'其他']=(expCat[m.cat||'其他']||0)+m.amt);
+ return{exps,exp,expCat,net:rev-exp,all,L,rev,cnt:L.length,disc:sum(L,o=>o.disc),ref:sum(L,refAmt), void:all.filter(o=>o.status==='作廢').length,unpaid:all.filter(o=>o.status!=='作廢'&&o.paid===false).length,pay,catm,day,hour,items:Object.entries(items).filter(x=>x[1].q>0).sort((a,b)=>b[1].a-a[1].a)}};
 const bars=(e,fmt=money)=>{const mx=Math.max(1,...e.map(x=>x[1]));return e.length?e.map(([k,v])=>`<div class="hb"><span style="text-align:left">${esc(k)}</span><i style="width:${Math.max(0,v)/mx*100}%"></i><span>${fmt(v)}</span></div>`).join(''):'<p class="note">尚無資料</p>'};
 const renderReport=()=>{
  $('rrange').innerHTML=RANGES.map(([k,l])=>`<button class="chip" aria-pressed="${k===rkey}" data-r="${k}">${l}</button>`).join('');
  $('rcustom').hidden=rkey!=='custom';
  const[f,t]=rangeOf(rkey),s=stats(f,t);
  $('rh').textContent=(f===t?f:f+' ～ '+t)+' 營業報表';
- $('kpis').innerHTML=`<div class="kpi main"><small>營業額（扣除退款）</small><b>${money(s.rev)}</b></div><div class="kpi"><small>訂單數</small><b>${s.cnt} 筆</b></div><div class="kpi"><small>客單價</small><b>${money(s.cnt?s.rev/s.cnt:0)}</b></div><div class="kpi"><small>折扣 / 退款</small><b>${money(s.disc)} / ${money(s.ref)}</b></div><div class="kpi"><small>作廢 / 未收款</small><b>${s.void} / ${s.unpaid} 筆</b></div>`;
+ $('kpis').innerHTML=`<div class="kpi main"><small>營業額（扣除退款）</small><b>${money(s.rev)}</b></div><div class="kpi"><small>支出</small><b>${money(s.exp)}</b></div><div class="kpi" style="border-color:var(--ok)"><small>淨收入（營業額−支出）</small><b style="color:${s.net<0?'var(--bad)':'var(--ok)'}">${money(s.net)}</b></div><div class="kpi"><small>訂單數</small><b>${s.cnt} 筆</b></div><div class="kpi"><small>客單價</small><b>${money(s.cnt?s.rev/s.cnt:0)}</b></div><div class="kpi"><small>折扣 / 退款</small><b>${money(s.disc)} / ${money(s.ref)}</b></div><div class="kpi"><small>作廢 / 未收款</small><b>${s.void} / ${s.unpaid} 筆</b></div>`;
  const days=[];for(let d=f;d<=t&&days.length<400;d=addDays(d,1))days.push([d.slice(5),s.day[d]||0]);
  $('rdaybox').hidden=days.length<2;if(days.length>1)$('rday').innerHTML=bars(days);
  $('rpay').innerHTML=bars(Object.entries(s.pay).sort((a,b)=>b[1]-a[1]));
  $('rcat').innerHTML=bars(Object.entries(s.catm).sort((a,b)=>b[1]-a[1]));
  $('rhour').innerHTML=bars(Object.entries(s.hour).sort((a,b)=>a[0]-b[0]).map(([h,v])=>[h+':00',v]),v=>v+' 單');
+ $('rexpcat').innerHTML=bars(Object.entries(s.expCat).sort((a,b)=>b[1]-a[1]));
+ $('rexp').innerHTML=s.exps.length?s.exps.map(m=>`<tr><td>${esc(m.date.slice(5))} ${hm(m.ts)}</td><td>${esc(m.cat||'其他')}</td><td>${esc(m.note||'—')}${m.drawer===false?' <small style="color:var(--mute)">(非抽屜)</small>':''}</td><td class="r">${money(m.amt)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">這段期間沒有支出</td></tr>';
  $('rtop').innerHTML=s.items.length?s.items.map(([n,v])=>`<tr><td>${esc(n)}</td><td>${esc(v.c)}</td><td class="r">${v.q}</td><td class="r">${money(v.a)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">這段期間沒有訂單</td></tr>';
 };
 $('rrange').onclick=e=>{const b=e.target.closest('button');if(!b)return;rkey=b.dataset.r;if(rkey==='custom'&&!$('rfrom').value){$('rfrom').value=today().slice(0,8)+'01';$('rto').value=today()}renderReport()};
@@ -657,10 +663,11 @@ $('xorders').onclick=()=>{const[f,t]=rangeOf(rkey),s=stats(f,t);
  const rows=[['日期','時間','單號','內用/外帶','狀態','付款','品項','小計','折扣','合計','退款','淨額','修改次數','裝置']];
  s.all.sort((a,b)=>a.ts-b.ts).forEach(o=>rows.push([o.date,o.time,o.no,o.type,o.status,o.pay,o.items.map(it=>it.name+'x'+it.qty+(desc(it,false)?'('+desc(it,false)+')':'')+(it.note?'['+it.note+']':'')).join('; '),o.sub,o.disc,o.total,refAmt(o),net(o),o.edits||0,o.dev||'']));
  download(`訂單明細_${f}_${t}.csv`,csv(rows),'text/csv;charset=utf-8')};
+$('xexp').onclick=()=>{const[f,t]=rangeOf(rkey),s=stats(f,t);download(`支出明細_${f}_${t}.csv`,csv([['日期','時間','類別','說明','金額','從抽屜付'],...s.exps.map(m=>[m.date,hm(m.ts),m.cat||'其他',m.note||'',m.amt,m.drawer===false?'否':'是'])]),'text/csv;charset=utf-8')};
 $('xitems').onclick=()=>{const[f,t]=rangeOf(rkey),s=stats(f,t);
  download(`品項彙總_${f}_${t}.csv`,csv([['品項','分類','數量','金額'],...s.items.map(([n,v])=>[n,v.c,v.q,Math.round(v.a)])]),'text/csv;charset=utf-8')};
 $('rcopy').onclick=()=>{const[f,t]=rangeOf(rkey),s=stats(f,t);
- copyText(`${S.cfg.store.name} ${f===t?f:f+'～'+t} 營業報表\n營業額 ${money(s.rev)}｜${s.cnt} 筆｜客單價 ${money(s.cnt?s.rev/s.cnt:0)}\n折扣 ${money(s.disc)}｜退款 ${money(s.ref)}｜作廢 ${s.void} 筆\n\n【付款】\n${Object.entries(s.pay).map(([k,v])=>k+' '+money(v)).join('\n')||'—'}\n\n【品項】\n${s.items.map(([n,v])=>n+' ×'+v.q+' '+money(v.a)).join('\n')||'—'}`,'複製報表')};
+ copyText(`${S.cfg.store.name} ${f===t?f:f+'～'+t} 營業報表\n營業額 ${money(s.rev)}｜${s.cnt} 筆｜客單價 ${money(s.cnt?s.rev/s.cnt:0)}\n支出 ${money(s.exp)}｜淨收入 ${money(s.net)}\n折扣 ${money(s.disc)}｜退款 ${money(s.ref)}｜作廢 ${s.void} 筆\n\n【付款】\n${Object.entries(s.pay).map(([k,v])=>k+' '+money(v)).join('\n')||'—'}\n\n【支出】\n${s.exps.map(m=>m.date.slice(5)+' '+(m.cat||'其他')+' '+(m.note||'')+' '+money(m.amt)).join('\n')||'—'}\n\n【品項】\n${s.items.map(([n,v])=>n+' ×'+v.q+' '+money(v.a)).join('\n')||'—'}`,'複製報表')};
 
 /* ---------- shifts ---------- */
 const openShift=cash=>{const now=Date.now();putShift({id:'s'+uid(),openTs:now,open:{ts:now,cash,dev:DEV},moves:[],close:null});toast('已開班，零用金 '+money(cash));refresh()};
@@ -669,9 +676,9 @@ const shStats=sh=>{const os=S.orders.filter(o=>o.shiftId===sh.id),v=os.filter(o=
  const refs=S.orders.filter(o=>o.status!=='作廢').flatMap(o=>o.refunds||[]).filter(r=>r.shiftId===sh.id);
  const byPay={};v.forEach(o=>byPay[o.pay]=(byPay[o.pay]||0)+o.total);refs.forEach(r=>byPay[r.pay]=(byPay[r.pay]||0)-r.amt);
  const cashSales=sum(v.filter(o=>o.pay==='現金'),o=>o.total),cashRef=sum(refs.filter(r=>r.pay==='現金'),r=>r.amt);
- const inn=sum(sh.moves.filter(m=>m.type==='收入'),m=>m.amt),out=sum(sh.moves.filter(m=>m.type==='支出'),m=>m.amt);
- return{cnt:v.length,void:os.filter(o=>o.status==='作廢').length,rev:sum(v,o=>o.total)-sum(refs,r=>r.amt),cashSales,cashRef,inn,out,byPay,expected:sh.open.cash+cashSales-cashRef+inn-out}};
-const shText=(sh,s)=>`${S.cfg.store.name} 交班報告\n開班 ${dt(sh.open.ts)}\n關班 ${sh.close?dt(sh.close.ts):'—'}\n\n營業額 ${money(s.rev)}｜${s.cnt} 筆｜作廢 ${s.void}\n${Object.entries(s.byPay).map(([k,v])=>k+' '+money(v)).join('\n')}\n\n零用金 ${money(sh.open.cash)}\n現金銷售 +${money(s.cashSales)}\n現金退款 -${money(s.cashRef)}\n其他收入 +${money(s.inn)}\n其他支出 -${money(s.out)}\n應有現金 ${money(s.expected)}${sh.close?`\n實點現金 ${money(sh.close.counted)}\n差額 ${money(sh.close.counted-s.expected)}${sh.close.note?'\n備註 '+sh.close.note:''}`:''}${sh.moves.length?'\n\n【收支明細】\n'+sh.moves.map(m=>hm(m.ts)+' '+m.type+' '+money(m.amt)+' '+m.note).join('\n'):''}`;
+ const inn=sum(sh.moves.filter(m=>m.type==='收入'),m=>m.amt),out=sum(sh.moves.filter(m=>m.type==='支出'&&m.drawer!==false),m=>m.amt),expAll=sum(sh.moves.filter(m=>m.type==='支出'),m=>m.amt);
+ return{cnt:v.length,void:os.filter(o=>o.status==='作廢').length,rev:sum(v,o=>o.total)-sum(refs,r=>r.amt),cashSales,cashRef,inn,out,expAll,byPay,expected:sh.open.cash+cashSales-cashRef+inn-out}};
+const shText=(sh,s)=>`${S.cfg.store.name} 交班報告\n開班 ${dt(sh.open.ts)}\n關班 ${sh.close?dt(sh.close.ts):'—'}\n\n營業額 ${money(s.rev)}｜${s.cnt} 筆｜作廢 ${s.void}\n支出 ${money(s.expAll)}\n淨收入 ${money(s.rev-s.expAll)}\n${Object.entries(s.byPay).map(([k,v])=>k+' '+money(v)).join('\n')}\n\n零用金 ${money(sh.open.cash)}\n現金銷售 +${money(s.cashSales)}\n現金退款 -${money(s.cashRef)}\n其他收入 +${money(s.inn)}\n抽屜支出 -${money(s.out)}\n應有現金 ${money(s.expected)}${sh.close?`\n實點現金 ${money(sh.close.counted)}\n差額 ${money(sh.close.counted-s.expected)}${sh.close.note?'\n備註 '+sh.close.note:''}`:''}${sh.moves.length?'\n\n【收支明細】\n'+sh.moves.map(m=>hm(m.ts)+' '+m.type+(m.cat?'/'+m.cat:'')+' '+money(m.amt)+' '+(m.note||'')+(m.drawer===false?'（非抽屜）':'')).join('\n'):''}`;
 const shXml=(sh,s)=>{const d=pdoc();d.t('交班報告',{align:'center',dw:'true',dh:'true'});shText(sh,s).split('\n').slice(1).forEach(l=>d.t(l));d.cut();return d.xml()};
 const DEN=[1000,500,200,100,50,10,5,1];
 const renderShift=()=>{const sh=curShift(),hist=S.shifts.filter(s=>s.close).sort((a,b)=>b.close.ts-a.close.ts).slice(0,10);
@@ -680,20 +687,21 @@ const renderShift=()=>{const sh=curShift(),hist=S.shifts.filter(s=>s.close).sort
   $('so2').onclick=()=>openShift(Math.max(0,+$('sc2').value||0))}
  else{const s=shStats(sh);
   $('shwrap').innerHTML=`<h2>本班 · ${dt(sh.open.ts)} 開班</h2>
-  <div class="kpis"><div class="kpi main"><small>應有現金</small><b>${money(s.expected)}</b></div><div class="kpi"><small>本班營業額</small><b>${money(s.rev)}</b></div><div class="kpi"><small>訂單數</small><b>${s.cnt} 筆</b></div></div>
+  <div class="kpis"><div class="kpi main"><small>應有現金</small><b>${money(s.expected)}</b></div><div class="kpi"><small>本班營業額</small><b>${money(s.rev)}</b></div><div class="kpi"><small>本班支出</small><b>${money(s.expAll)}</b></div><div class="kpi" style="border-color:var(--ok)"><small>淨收入</small><b style="color:${s.rev-s.expAll<0?'var(--bad)':'var(--ok)'}">${money(s.rev-s.expAll)}</b></div><div class="kpi"><small>訂單數</small><b>${s.cnt} 筆</b></div></div>
   <div class="two"><div class="box"><h3>現金計算</h3>
-   <div class="row"><span>零用金</span><span>${money(sh.open.cash)}</span></div><div class="row"><span>現金銷售</span><span>+${money(s.cashSales)}</span></div><div class="row"><span>現金退款</span><span>-${money(s.cashRef)}</span></div><div class="row"><span>其他收入</span><span>+${money(s.inn)}</span></div><div class="row"><span>其他支出</span><span>-${money(s.out)}</span></div><div class="row k"><span>應有現金</span><span>${money(s.expected)}</span></div>
+   <div class="row"><span>零用金</span><span>${money(sh.open.cash)}</span></div><div class="row"><span>現金銷售</span><span>+${money(s.cashSales)}</span></div><div class="row"><span>現金退款</span><span>-${money(s.cashRef)}</span></div><div class="row"><span>其他收入</span><span>+${money(s.inn)}</span></div><div class="row"><span>抽屜支出</span><span>-${money(s.out)}</span></div><div class="row k"><span>應有現金</span><span>${money(s.expected)}</span></div>
    <h3 style="margin-top:14px">付款方式</h3>${bars(Object.entries(s.byPay))}</div>
   <div class="box"><h3>收支登記</h3><p class="note" style="margin-top:0">從抽屜拿錢買材料、或放入零錢都記在這裡。</p>
-   <div class="f"><select id="mvt" class="inp"><option>支出</option><option>收入</option></select><input type="number" id="mva" class="inp" inputmode="numeric" placeholder="金額"><input id="mvn" class="inp" placeholder="說明，例：買牛奶"><button class="btn" id="mvadd" style="min-height:44px">登記</button></div>
-   <div style="margin-top:10px">${sh.moves.length?sh.moves.map((m,i)=>`<div class="row" style="color:var(--ink)"><span>${hm(m.ts)} ${esc(m.type)} · ${esc(m.note||'—')}</span><span>${m.type==='支出'?'-':'+'}${money(m.amt)} <button class="sm" data-mvdel="${i}" style="min-height:34px;padding:2px 10px">刪</button></span></div>`).join(''):'<p class="note">本班還沒有收支紀錄</p>'}</div></div></div>
+   <div class="f"><select id="mvt" class="inp"><option>支出</option><option>收入</option></select><select id="mvc" class="inp">${EXPCATS.map(c=>`<option>${c}</option>`).join('')}</select><input type="number" id="mva" class="inp" inputmode="numeric" placeholder="金額"><input id="mvn" class="inp" placeholder="說明，例：買牛奶"></div><div class="f" style="margin-top:6px"><label class="ck"><input type="checkbox" id="mvd" checked>從抽屜拿現金（轉帳、刷卡付的請取消勾選）</label><button class="btn" id="mvadd" style="min-height:44px">登記</button></div>
+   <div style="margin-top:10px">${sh.moves.length?sh.moves.map((m,i)=>`<div class="row" style="color:var(--ink)"><span>${hm(m.ts)} ${esc(m.type)}${m.cat?'/'+esc(m.cat):''} · ${esc(m.note||'—')}${m.drawer===false?' <small style="color:var(--mute)">(非抽屜)</small>':''}</span><span>${m.type==='支出'?'-':'+'}${money(m.amt)} <button class="sm" data-mvdel="${i}" style="min-height:34px;padding:2px 10px">刪</button></span></div>`).join(''):'<p class="note">本班還沒有收支紀錄</p>'}</div></div></div>
   <div class="box"><h3>關班點現金</h3><div class="den">${DEN.map(v=>`<label>${v} 元 × <input type="number" min="0" inputmode="numeric" data-den="${v}" placeholder="0"></label>`).join('')}</div>
    <div class="kpis" style="margin-top:12px"><div class="kpi"><small>實點現金</small><b id="cnt">$0</b></div><div class="kpi"><small>差額</small><b id="cdf">${money(-s.expected)}</b></div></div>
    <input id="cnote" class="inp" placeholder="備註（差額原因等）"><div class="bar2" style="margin-top:12px"><button class="btn" id="shclose">關班並產生交班報告</button></div></div>`+histH;
   let counted=0;
   const recount=()=>{counted=sum([...document.querySelectorAll('[data-den]')],i=>(+i.value||0)*+i.dataset.den);$('cnt').textContent=money(counted);const df=counted-s.expected;$('cdf').textContent=money(df);$('cdf').style.color=df===0?'var(--ok)':'var(--bad)'};
   document.querySelectorAll('[data-den]').forEach(i=>i.oninput=recount);
-  $('mvadd').onclick=()=>{const a=Math.max(0,+$('mva').value||0);if(!a){toast('請輸入金額');return}sh.moves.push({ts:Date.now(),type:$('mvt').value,amt:a,note:$('mvn').value.trim()});putShift(sh);renderShift();toast('已登記')};
+  $('mvt').onchange=()=>{$('mvc').hidden=$('mvt').value!=='支出'};
+  $('mvadd').onclick=()=>{const a=Math.max(0,+$('mva').value||0);if(!a){toast('請輸入金額');return}{const t=$('mvt').value;sh.moves.push({ts:Date.now(),type:t,amt:a,note:$('mvn').value.trim(),cat:t==='支出'?$('mvc').value:'',drawer:$('mvd').checked})}putShift(sh);renderShift();toast('已登記')};
   $('shwrap').querySelectorAll('[data-mvdel]').forEach(b=>b.onclick=()=>confirm2(b,'確認',()=>{sh.moves.splice(+b.dataset.mvdel,1);putShift(sh);renderShift()}));
   $('shclose').onclick=e=>confirm2(e.currentTarget,'確定關班？再按一次',()=>{sh.close={ts:Date.now(),counted,expected:s.expected,note:$('cnote').value.trim(),dev:DEV};putShift(sh);renderShift();renderCart();shReport(sh)});
  }
